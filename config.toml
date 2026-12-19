@@ -1,41 +1,15 @@
 parallel-jobs = 1
 
-# add 'enabled = false' for not patching a specific app or remove it from the config
-# see https://github.com/j-hc/revanced-magisk-module/blob/main/CONFIG.md for more detailed explanations
-
-# you can use rvmm-config-gen to generate a config
-
-[YouTube-Morphe]
+[YouTube]
 app-name = "YouTube"
-apkmirror-dlurl = "https://www.apkmirror.com/apk/google-inc/youtube"
+patches-source = "anddea/revanced-patches"
+patches-version = "latest"
+cli-source = "Reseam/reseam"
+cli-version = "latest" 
+build-mode = "apk"
+# version = "auto"
 archive-dlurl = "https://archive.org/download/jhc-apks/apks/com.google.android.youtube"
-enable-update-checks = true
-
-[Music-Morphe]
-app-name = "Music"
-arch = "both"
-apkmirror-dlurl = "https://www.apkmirror.com/apk/google-inc/youtube-music"
-archive-dlurl = "https://archive.org/download/jhc-apks/apks/com.google.android.apps.youtube.music"
-enable-update-checks = true
-
-[Reddit-Morphe]
-app-name = "Reddit"
-apkmirror-dlurl = "https://www.apkmirror.com/apk/redditinc/reddit/"
-archive-dlurl = "https://archive.org/download/jhc-apks/apks/com.reddit.frontpage"
-dpi = "120-640dpi"
-enable-update-checks = true
-
-[GooglePhotos]
-patches-source = "RookieEnough/De-Vanced"
-rv-brand = "DeVanced"
-apkmirror-dlurl = "https://www.apkmirror.com/apk/google-inc/photos/"
-archive-dlurl = "https://archive.org/download/jhc-apks/apks/com.google.android.apps.photos"
-enable-update-checks = true
-
-[Twitter]
-patches-source = "crimera/piko"
-patches-version = "dev"
-rv-brand = "Piko"
-archive-dlurl = "https://archive.org/download/jhc-apks/apks/com.twitter.android"
-included-patches = "'NewX: Restore Twitter branding'"
-enable-update-checks = true
+direct-dlurl = "https://github.com/steven7851/revanced-magisk-module/releases/download/1/com.google.android.youtube-21.35.448-arm64-v8a.apk"
+arch = "arm64-v8a"
+excluded-patches = "'GmsCore support' 'Custom branding icon for YouTube' 'Custom branding name for YouTube' 'Custom branding'"
+included-patches = ""
