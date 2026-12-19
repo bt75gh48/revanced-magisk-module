@@ -96,7 +96,7 @@ get_prebuilts() {
 
 		local file
 		if [ "$tag" = "CLI" ]; then
-			file=$(find "$dir" -maxdepth 1 -name "*cli-${name_ver#v}*.jar" -o -name "*desktop-${name_ver#v}*.jar" -type f 2>/dev/null)
+			file=$(find "$dir" -maxdepth 1 \( -name "*cli-${name_ver#v}*.jar" -o -name "*desktop-${name_ver#v}*.jar" -o -name "reseam-${name_ver#v}-linux-x64" \) -type f 2>/dev/null)
 			local grab_cl="false"
 		elif [ "$tag" = "Patches" ]; then
 			file=$(find "$dir" -maxdepth 1 -name "*patches-${name_ver#v}.*" -type f 2>/dev/null)
@@ -114,6 +114,12 @@ get_prebuilts() {
 			resp=$(gh_req "$rv_rel" -) || return 1
 			tag_name=$(jq -r '.tag_name' <<<"$resp") || return 1
 			matches=$(jq -e '.assets | map(select(.name | (endswith("asc") or endswith("json")) | not))' <<<"$resp") || return 1
+			if [ "$tag" = "CLI" ] && jq -e 'any(.[]; .name == "reseam-linux-x64")' <<<"$matches" >/dev/null; then
+				if [ "$(uname -s)" != "Linux" ] || [ "$(uname -m)" != "x86_64" ]; then
+					abort "Reseam CLI is only supported on Linux x86_64 (found $(uname -s) $(uname -m))"
+				fi
+				matches=$(jq -e 'map(select(.name == "reseam-linux-x64"))' <<<"$matches")
+			fi
 			if [ "$(jq 'length' <<<"$matches")" -gt 1 ]; then
 				local matches_new
 				matches_new=$(jq -e -r 'map(select(.name | contains("-dev") | not))' <<<"$matches")
@@ -133,10 +139,13 @@ get_prebuilts() {
 			if [ "$tag" = "Patches" ]; then
 				local name_ext="${name##*.}"
 				name="patches-${tag_name#v}.${name_ext}"
+			elif [ "$name" = "reseam-linux-x64" ]; then
+				name="reseam-${tag_name#v}-linux-x64"
 			fi
 
 			file="${dir}/${name}"
 			gh_dl "$file" "$url" >&2 || return 1
+			if [[ "$name" == reseam-* ]]; then chmod +x "$file"; fi
 			echo "$tag: ${src}/${name}  " >>"${cl_dir}/changelog.md"
 		else
 			local grab_cl="false"
@@ -147,7 +156,7 @@ get_prebuilts() {
 
 		if [ "$tag" = "Patches" ]; then
 			if [ "$grab_cl" = "true" ]; then echo -e "[Changelog](https://github.com/${src}/releases/tag/${tag_name})\n" >>"${cl_dir}/changelog.md"; fi
-			if [ "$REMOVE_RV_INTEGRATIONS_CHECKS" = "true" ]; then
+			if [ "$REMOVE_RV_INTEGRATIONS_CHECKS" = "true" ] && [[ "$file" != *.reseam ]]; then
 				local extensions_ext
 				extensions_ext=$(unzip -l "${file}" "extensions/shared.*" | grep -o "shared\..*") extensions_ext="${extensions_ext#*.}"
 				(
@@ -304,8 +313,33 @@ get_patch_last_supported_ver() {
 	get_highest_ver <<<"$op" || return 1
 }
 
+is_reseam_cli() { [[ "$(basename "$1")" == reseam* ]]; }
+
 patches_list_versions() {
 	local cli_jar=$1 patches_jar=$2 pkg_name=$3 is_experimental=$4
+	if is_reseam_cli "$cli_jar"; then
+		local op vers
+		op=$("$cli_jar" bundle list --json "$patches_jar" 2>&1) || {
+			epr "Could not list versions ($pkg_name) $cli_jar: '$op'"
+			return 1
+		}
+		if ! jq -e --arg pkg "$pkg_name" 'any(.patches[]; (.hidden | not) and .compatibility.kind == "packages" and any(.compatibility.packages[]?; .package == $pkg))' <<<"$op" >/dev/null; then
+			return 0
+		fi
+		vers=$(jq -r --arg pkg "$pkg_name" '
+			[.patches[]
+			 | select((.hidden | not) and .compatibility.kind == "packages")
+			 | .compatibility.packages[] | select(.package == $pkg) | .versions[]]
+			| unique | .[]
+		' <<<"$op")
+		echo "Most common compatible versions:"
+		if [ -n "$vers" ]; then
+			echo "$vers"
+		else
+			echo "Any"
+		fi
+		return
+	fi
 	local cmd_base="java -jar '$cli_jar' list-versions"
 
 	# TODO: remove this later
@@ -335,6 +369,23 @@ patches_list_versions() {
 patches_list() {
 	local cli_jar=$1 patches_jar=$2 pkg_name=$3 is_experimental=$4
 	local op
+	if is_reseam_cli "$cli_jar"; then
+		op=$("$cli_jar" bundle list --json "$patches_jar" 2>&1) || {
+			epr "Could not get patches list ($pkg_name) $cli_jar: '$op'"
+			return 1
+		}
+		jq -r --arg pkg "$pkg_name" '
+			.patches[]
+			| select(.hidden | not)
+			| select(.compatibility.kind == "universal" or any(.compatibility.packages[]?; .package == $pkg))
+			| "Name: \(.name)\nCompatible versions:\n" + (
+				if .compatibility.kind == "packages" then
+					([.compatibility.packages[] | select(.package == $pkg) | .versions[]] | join("\n"))
+				else "" end
+			) + "\n"
+		' <<<"$op"
+		return
+	fi
 	if ! op=$(java -jar "$cli_jar" list-patches -p "$patches_jar" --filter-package-name "$pkg_name" --versions --packages -b 2>&1); then
 		local cmd="java -jar '$cli_jar' list-patches --patches '$patches_jar' -f '$pkg_name' --with-versions --with-packages"
 		if [ "$is_experimental" = "true" ]; then cmd+=" -x"; fi
@@ -582,19 +633,29 @@ get_direct_resp() { __DIRECT_APKNAME__=$(awk -F/ '{print $NF}' <<<"$1"); }
 # --------------------------------------------------
 
 patch_apk() {
-	local stock_input=$1 patched_apk=$2 patcher_args=$3 cli_jar=$4 patches_jar=$5
-	local tmp_files
-	tmp_files="$(pwd)/$(mktemp -d -p "$TEMP_DIR")"
+	local stock_input=$1 patched_apk=$2 patcher_args=$3 cli_jar=$4 patches_jar=$5 trust_key=${6-}
+	local cmd
+	if is_reseam_cli "$cli_jar"; then
+		if [ -z "$trust_key" ]; then
+			trust_key=$("$cli_jar" bundle list --json "$patches_jar" | jq -r '.bundles[0].public_key // empty')
+		fi
+		cmd="'$cli_jar' patch '$stock_input' --bundle '$patches_jar' --output '$patched_apk' --keystore=ks-p12.keystore --keystore-password=123456789"
+		if [ -n "$trust_key" ]; then cmd+=" --trust '$trust_key'"; fi
+		cmd+=" $patcher_args"
+	else
+		local tmp_files
+		tmp_files="$(pwd)/$(mktemp -d -p "$TEMP_DIR")"
 
-	local cmd="java -jar '$cli_jar' patch '$stock_input' -o '$patched_apk' -p '$patches_jar' --keystore=ks.keystore \
+		cmd="java -jar '$cli_jar' patch '$stock_input' -o '$patched_apk' -p '$patches_jar' --keystore=ks.keystore \
 --keystore-entry-password=123456789 --keystore-password=123456789 --signer=jhc --keystore-entry-alias=jhc -t '$tmp_files' $patcher_args"
 
-	# TODO: remove this later
-	local cli_name
-	cli_name=$(basename "$cli_jar")
-	if [ "${cli_name::8}" = "revanced" ]; then
-		cmd+=" -b"
-		if [ "$OS" = "Android" ]; then cmd+=" --custom-aapt2-binary='${AAPT2}'"; fi
+		# TODO: remove this later
+		local cli_name
+		cli_name=$(basename "$cli_jar")
+		if [ "${cli_name::8}" = "revanced" ]; then
+			cmd+=" -b"
+			if [ "$OS" = "Android" ]; then cmd+=" --custom-aapt2-binary='${AAPT2}'"; fi
+		fi
 	fi
 
 	pr "$cmd"
@@ -627,9 +688,15 @@ build_rv() {
 	local arch_f="${arch// /}"
 
 	local p_patcher_args=()
-	if [ "${args[excluded_patches]}" ]; then p_patcher_args+=("$(join_args "${args[excluded_patches]}" -d)"); fi
-	if [ "${args[included_patches]}" ]; then p_patcher_args+=("$(join_args "${args[included_patches]}" -e)"); fi
-	[ "${args[exclusive_patches]}" = true ] && p_patcher_args+=("--exclusive")
+	if is_reseam_cli "${args[cli]}"; then
+		if [ "${args[excluded_patches]}" ]; then p_patcher_args+=("$(join_args "${args[excluded_patches]}" --disable)"); fi
+		if [ "${args[included_patches]}" ]; then p_patcher_args+=("$(join_args "${args[included_patches]}" --enable)"); fi
+		[ "${args[exclusive_patches]}" = true ] && p_patcher_args+=("--preset none")
+	else
+		if [ "${args[excluded_patches]}" ]; then p_patcher_args+=("$(join_args "${args[excluded_patches]}" -d)"); fi
+		if [ "${args[included_patches]}" ]; then p_patcher_args+=("$(join_args "${args[included_patches]}" -e)"); fi
+		[ "${args[exclusive_patches]}" = true ] && p_patcher_args+=("--exclusive")
+	fi
 
 	local tried_dl=()
 	if [ "${args[pkg_name]}" ]; then
@@ -666,10 +733,10 @@ build_rv() {
 		elif [ -z "$version" ]; then get_latest_ver="true"; fi
 	elif [ "$version_mode" = "latest" ]; then
 		get_latest_ver="true"
-		p_patcher_args+=("-f")
+		if is_reseam_cli "${args[cli]}"; then p_patcher_args+=("--ignore-versions"); else p_patcher_args+=("-f"); fi
 	else
 		version=$version_mode
-		p_patcher_args+=("-f")
+		if is_reseam_cli "${args[cli]}"; then p_patcher_args+=("--ignore-versions"); else p_patcher_args+=("-f"); fi
 	fi
 	if [ $get_latest_ver = "true" ]; then
 		if ! isoneof "$dl_from" "${tried_dl[@]}"; then
@@ -745,10 +812,14 @@ build_rv() {
 	patched_apk="${TEMP_DIR}/${app_name_l}-${rv_brand_f}-${version_f}-${arch_f}.apk"
 
 	if [ -n "$microg_patch" ]; then
-		patcher_args+=("-e \"${microg_patch}\"")
+		if is_reseam_cli "${args[cli]}"; then
+			patcher_args+=("--enable \"${microg_patch}\"")
+		else
+			patcher_args+=("-e \"${microg_patch}\"")
+		fi
 	fi
 
-	if [ "${args[enable_update_checks]}" = "true" ] &&
+	if ! is_reseam_cli "${args[cli]}" && [ "${args[enable_update_checks]}" = "true" ] &&
 		[ -n "${GITHUB_REPOSITORY-}" ] && [ -n "${NEXT_VER_CODE-}" ]; then
 		local p="$TEMP_DIR/jhc-update-check.mpp"
 		if [ ! -f $p ]; then
@@ -762,7 +833,17 @@ build_rv() {
 		patcher_args+=("-e 'j-hc Update Check Res' -OcurrentTag='\"${NEXT_VER_CODE}\"' -OupdateRepo='\"${GITHUB_REPOSITORY}\"'")
 	fi
 
-	if grep -Fq -- '--striplibs' <<<"$(java 2>&1 -jar "$cli_jar" patch)"; then
+	if is_reseam_cli "${args[cli]}"; then
+		if [ "$arch" = "arm64-v8a" ]; then
+			patcher_args+=("--abi arm64-v8a")
+		elif [ "$arch" = "arm-v7a" ]; then
+			patcher_args+=("--abi armeabi-v7a")
+		elif [ "$arch" = "x86" ]; then
+			patcher_args+=("--abi x86")
+		elif [ "$arch" = "x86_64" ]; then
+			patcher_args+=("--abi x86_64")
+		fi
+	elif grep -Fq -- '--striplibs' <<<"$(java 2>&1 -jar "$cli_jar" patch)"; then
 		if [ "$arch" = "arm64-v8a" ]; then
 			patcher_args+=("--striplibs arm64-v8a")
 		elif [ "$arch" = "arm-v7a" ]; then
@@ -778,7 +859,7 @@ build_rv() {
 
 	local apk_output="${BUILD_DIR}/${app_name_l}-${rv_brand_f}-v${version_f}-${arch_f}.apk"
 	if [ "${NORB:-}" != true ] || { [ ! -f "$patched_apk" ] && [ ! -f "$apk_output" ]; }; then
-		if ! patch_apk "$stock_apk" "$patched_apk" "${patcher_args[*]}" "${args[cli]}" "${args[ptjar]}"; then
+		if ! patch_apk "$stock_apk" "$patched_apk" "${patcher_args[*]}" "${args[cli]}" "${args[ptjar]}" "${args[patches_trust_key]}"; then
 			epr "Building '${table}' failed!"
 			return 0
 		fi
