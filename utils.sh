@@ -636,6 +636,21 @@ patch_apk() {
 	local stock_input=$1 patched_apk=$2 patcher_args=$3 cli_jar=$4 patches_jar=$5 trust_key=${6-}
 	local cmd
 	if is_reseam_cli "$cli_jar"; then
+		if [ -z "${JAVA_HOME-}" ]; then
+			if [ -n "${JAVA_HOME_21_X64-}" ]; then
+				export JAVA_HOME="$JAVA_HOME_21_X64"
+			else
+				local jh
+				jh=$(command java -XshowSettings:properties -version 2>&1 | awk -F= '/java\.home/{gsub(/^[ \t]+|[ \t]+$/, "", $2); print $2; exit}')
+				if [ -n "$jh" ] && [ -d "$jh" ]; then
+					export JAVA_HOME="$jh"
+				elif command -v java >/dev/null 2>&1; then
+					jh=$(command -v java)
+					jh=$(readlink -f "$jh" 2>/dev/null || echo "$jh")
+					export JAVA_HOME="$(dirname "$(dirname "$jh")")"
+				fi
+			fi
+		fi
 		if [ -z "$trust_key" ]; then
 			trust_key=$("$cli_jar" bundle list --json "$patches_jar" | jq -r '.bundles[0].public_key // empty')
 		fi
