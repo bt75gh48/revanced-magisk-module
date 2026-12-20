@@ -16,8 +16,9 @@ parallel-jobs = 1                    # amount of cores to use for parallel patch
 remove-rv-integrations-checks = true # remove checks from the extension
 dpi = "nodpi anydpi 120-640dpi"      # dpi packages to be searched in order. default: "nodpi anydpi"
 
-patches-source = "MorpheApp/morphe-patches" # where to fetch patches bundle from. default: "MorpheApp/morphe-patches"
-cli-source = "MorpheApp/morphe-cli"             # where to fetch cli from. default: "MorpheApp/morphe-cli"
+patches-source = "MorpheApp/morphe-patches" # where to fetch patches bundle from. default: "MorpheApp/morphe-patches" (e.g. "Reseam/patches")
+cli-source = "MorpheApp/morphe-cli"             # where to fetch cli from. default: "MorpheApp/morphe-cli" (e.g. "Reseam/reseam" on Linux x86_64)
+patches-trust-key = ""                          # optional hex public key to verify .reseam bundles (defaults to bundle signer key)
 # options like cli-source can also set per app
 rv-brand = "Morphe" # rebrand from 'Morphe' to something different. default: "Morphe"
 
