@@ -65,22 +65,57 @@ java() {
 	fi
 }
 
+repo_rel_url() {
+	local src=${1%/}
+	if [[ "$src" == reseam-community/* ]]; then
+		echo "https://git.reseam.app/api/v1/repos/${src}/releases"
+	elif [[ "$src" == git.reseam.app/* ]]; then
+		echo "https://git.reseam.app/api/v1/repos/${src#git.reseam.app/}/releases"
+	elif [[ "$src" == http://* || "$src" == https://* ]]; then
+		local path=${src#*://}
+		local host=${path%%/*}
+		local repo=${path#*/}
+		if [ "$host" = "github.com" ]; then
+			echo "https://api.github.com/repos/${repo}/releases"
+		else
+			echo "${src%%://*}://${host}/api/v1/repos/${repo}/releases"
+		fi
+	else
+		echo "https://api.github.com/repos/${src}/releases"
+	fi
+}
+repo_owner() {
+	local s=${1%/}
+	s=${s%/*}
+	echo "${s##*/}"
+}
+repo_url() {
+	local s=${1%/}
+	if [[ "$s" == reseam-community/* ]]; then echo "https://git.reseam.app/${s}"
+	elif [[ "$s" == git.reseam.app/* ]]; then echo "https://${s}"
+	elif [[ "$s" == http://* || "$s" == https://* ]]; then echo "$s"
+	else echo "https://github.com/${s}"; fi
+}
+
 get_prebuilts() {
 	local cli_src=$1 cli_ver=$2 patches_src=$3 patches_ver=$4
-	pr "Getting prebuilts (${patches_src%/*})" >&2
-	local cl_dir=${patches_src%/*}
-	cl_dir=${TEMP_DIR}/${cl_dir,,}-rv
+	local cl_owner
+	cl_owner=$(repo_owner "$patches_src")
+	pr "Getting prebuilts (${cl_owner})" >&2
+	local cl_dir=${TEMP_DIR}/${cl_owner,,}-rv
 	[ -d "$cl_dir" ] || mkdir "$cl_dir"
 
 	for src_ver in "Patches $patches_src $patches_ver" "CLI $cli_src $cli_ver"; do
 		set -- $src_ver
 		local tag=$1 src=$2 ver=${3-}
 
-		local dir=${src%/*}
+		local dir
+		dir=$(repo_owner "$src")
 		dir=${TEMP_DIR}/${dir,,}-rv
 		[ -d "$dir" ] || mkdir "$dir"
 
-		local rv_rel="https://api.github.com/repos/${src}/releases" name_ver
+		local rv_rel name_ver
+		rv_rel=$(repo_rel_url "$src")
 		if [ "$ver" = "dev" ]; then
 			local resp
 			resp=$(gh_req "$rv_rel" -) || return 1
@@ -134,7 +169,7 @@ get_prebuilts() {
 				wpr "More than 1 asset was found for this release. Falling back to the first one found..."
 			fi
 			asset=$(jq -r ".[0]" <<<"$matches")
-			url=$(jq -r .url <<<"$asset")
+			url=$(jq -r '.url // .browser_download_url' <<<"$asset")
 			name=$(jq -r .name <<<"$asset")
 			if [ "$tag" = "Patches" ]; then
 				local name_ext="${name##*.}"
@@ -155,7 +190,7 @@ get_prebuilts() {
 		fi
 
 		if [ "$tag" = "Patches" ]; then
-			if [ "$grab_cl" = "true" ]; then echo -e "[Changelog](https://github.com/${src}/releases/tag/${tag_name})\n" >>"${cl_dir}/changelog.md"; fi
+			if [ "$grab_cl" = "true" ]; then echo -e "[Changelog]($(repo_url "$src")/releases/tag/${tag_name})\n" >>"${cl_dir}/changelog.md"; fi
 			if [ "$REMOVE_RV_INTEGRATIONS_CHECKS" = "true" ] && [[ "$file" != *.reseam ]]; then
 				local extensions_ext
 				extensions_ext=$(unzip -l "${file}" "extensions/shared.*" | grep -o "shared\..*" || :) extensions_ext="${extensions_ext#*.}"
@@ -205,7 +240,8 @@ config_update() {
 			if [ "${sources["$PATCHES_SRC/$PATCHES_VER"]}" = 1 ]; then upped+=("$table_name"); fi
 		else
 			sources["$PATCHES_SRC/$PATCHES_VER"]=0
-			local rv_rel="https://api.github.com/repos/${PATCHES_SRC}/releases"
+			local rv_rel
+			rv_rel=$(repo_rel_url "$PATCHES_SRC")
 			if [ "$PATCHES_VER" = "dev" ]; then
 				last_patches=$(gh_req "$rv_rel" - | jq -e -r '.[0]') || continue
 			elif [ "$PATCHES_VER" = "latest" ]; then
@@ -263,11 +299,17 @@ _req() {
 	fi
 }
 req() { _req "$1" "$2" -H "User-Agent: Mozilla/5.0 (X11; Linux x86_64; rv:108.0) Gecko/20100101 Firefox/108.0"; }
-gh_req() { _req "$1" "$2" -H "$GH_HEADER"; }
+gh_req() {
+	if [[ "$1" == https://api.github.com/* ]]; then _req "$1" "$2" -H "$GH_HEADER"; else req "$1" "$2"; fi
+}
 gh_dl() {
 	if [ ! -f "$1" ]; then
 		pr "Getting '$1' from '$2'"
-		_req "$2" "$1" -H "$GH_HEADER" -H "Accept: application/octet-stream"
+		if [[ "$2" == https://api.github.com/* || "$2" == https://github.com/* ]]; then
+			_req "$2" "$1" -H "$GH_HEADER" -H "Accept: application/octet-stream"
+		else
+			req "$2" "$1"
+		fi
 	fi
 }
 
