@@ -1,41 +1,116 @@
 parallel-jobs = 1
 
-# add 'enabled = false' for not patching a specific app or remove it from the config
-# see https://github.com/j-hc/revanced-magisk-module/blob/main/CONFIG.md for more detailed explanations
-
-# you can use rvmm-config-gen to generate a config
-
-[YouTube-Morphe]
+[YouTube]
 app-name = "YouTube"
+rv-brand = "Reseam"
+patches-source = "anddea/revanced-patches"
+patches-version = "latest"
+cli-source = "Reseam/reseam"
+cli-version = "latest" 
+build-mode = "apk"
+version = "auto"
 apkmirror-dlurl = "https://www.apkmirror.com/apk/google-inc/youtube"
 archive-dlurl = "https://archive.org/download/jhc-apks/apks/com.google.android.youtube"
-enable-update-checks = true
+direct-dlurl = "https://github.com/bt75gh48/revanced-magisk-module/releases/download/1/com.google.android.youtube-21.45.90-arm64-v8a.apk"
+arch = "arm64-v8a"
+excluded-patches = "'GmsCore support' 'Custom branding for YouTube'"
+included-patches = ""
 
-[Music-Morphe]
+[Music]
 app-name = "Music"
-arch = "both"
-apkmirror-dlurl = "https://www.apkmirror.com/apk/google-inc/youtube-music"
-archive-dlurl = "https://archive.org/download/jhc-apks/apks/com.google.android.apps.youtube.music"
-enable-update-checks = true
+rv-brand = "Reseam"
+patches-source = "anddea/revanced-patches"
+patches-version = "latest"
+cli-source = "Reseam/reseam"
+cli-version = "latest" 
+build-mode = "apk"
+version = "auto"
+direct-dlurl = "https://github.com/bt75gh48/revanced-magisk-module/releases/download/1/com.google.android.apps.youtube.music-9.45.51-arm64-v8a.apk"
+arch = "arm64-v8a"
+excluded-patches = "'GmsCore support' 'Custom branding for YouTube Music'"
+included-patches = ""
 
-[Reddit-Morphe]
-app-name = "Reddit"
-apkmirror-dlurl = "https://www.apkmirror.com/apk/redditinc/reddit/"
-archive-dlurl = "https://archive.org/download/jhc-apks/apks/com.reddit.frontpage"
-dpi = "120-640dpi"
-enable-update-checks = true
+[YouTube-M]
+app-name = "YouTube"
+rv-brand = "RVX"
+patches-source = "anddea/revanced-patches"
+patches-version = "v4.4.0-dev.9"
+cli-source = "MorpheApp/morphe-desktop"
+cli-version = "latest" 
+build-mode = "apk"
+version = "21.13.164"
+direct-dlurl = "https://github.com/bt75gh48/revanced-magisk-module/releases/download/1/com.google.android.youtube-21.13.164-arm64-v8a.apk"
+arch = "arm64-v8a"
+excluded-patches = "'GmsCore support' 'Custom branding icon for YouTube' 'Custom branding name for YouTube' 'Custom branding'"
+included-patches = ""
 
-[GooglePhotos]
-patches-source = "RookieEnough/De-Vanced"
-rv-brand = "DeVanced"
-apkmirror-dlurl = "https://www.apkmirror.com/apk/google-inc/photos/"
-archive-dlurl = "https://archive.org/download/jhc-apks/apks/com.google.android.apps.photos"
-enable-update-checks = true
+[Music-M]
+app-name = "Music"
+rv-brand = "RVX"
+patches-source = "anddea/revanced-patches"
+patches-version = "v4.4.0-dev.9"
+cli-source = "MorpheApp/morphe-cli"
+cli-version = "latest" 
+build-mode = "apk"
+version = "9.15.51"
+direct-dlurl = "https://github.com/bt75gh48/revanced-magisk-module/releases/download/1/com.google.android.apps.youtube.music-9.15.51-arm64-v8a.apk"
+arch = "arm64-v8a"
+excluded-patches = "'GmsCore support' 'Custom branding icon for YouTube Music' 'Custom branding name for YouTube Music' 'Custom branding'"
+included-patches = ""
 
-[Twitter]
-patches-source = "crimera/piko"
-patches-version = "dev"
-rv-brand = "Piko"
-archive-dlurl = "https://archive.org/download/jhc-apks/apks/com.twitter.android"
-included-patches = "'NewX: Restore Twitter branding'"
-enable-update-checks = true
+# [Gboard]
+# app-name = "Gboard"
+# rv-brand = "RVX"
+# patches-source = "lunar-os/coloros17-gboard-patches"
+# patches-version = "latest"
+# cli-source = "MorpheApp/morphe-desktop"
+# cli-version = "latest" 
+# build-mode = "apk"
+# version = "18.8.3"
+# direct-dlurl = "https://github.com/bt75gh48/revanced-magisk-module/releases/download/1/com.google.android.# inputmethod.latin-18.8.3-arm64-v8a.apk"
+# arch = "arm64-v8a"
+# excluded-patches = "'Package Rename'"
+# included-patches = ""
+# 
+# [GooglePhotos]
+# app-name = "GooglePhotos"
+# rv-brand = "Reseam"
+# patches-source = "reseam-community/madkarma-patches"
+# patches-version = "latest"
+# cli-source = "Reseam/reseam"
+# cli-version = "latest" 
+# build-mode = "apk"
+# version = "auto"
+# apkmirror-dlurl = "https://www.apkmirror.com/apk/google-inc/photos"
+# direct-dlurl = ""
+# arch = "arm64-v8a"
+# excluded-patches = "'GmsCore support' 'Custom branding'"
+# included-patches = ""
+# 
+# [Facebook]
+# app-name = "Facebook"
+# rv-brand = "Reseam"
+# patches-source = "Reseam/patches"
+# patches-version = "latest"
+# cli-source = "Reseam/reseam"
+# cli-version = "latest" 
+# build-mode = "apk"
+# version = "583.0.0.39.55"
+# direct-dlurl = "https://www.apkmirror.com/apk/facebook-2/facebook/facebook-583-0-0-39-55-release/facebook-583-0-0-39-55-22-android-apk-download/download/?key=7b70cf7798eec26db1d1b14f07c6a09cf365e573&# forcebaseapk=true"
+# arch = "arm64-v8a"
+# excluded-patches = "'GmsCore support' 'Clone Facebook' 'Change header' 'Custom branding'"
+# included-patches = ""
+# 
+# [Messenger]
+# app-name = "Messenger"
+# rv-brand = "Reseam"
+# patches-source = "Reseam/patches"
+# patches-version = "latest"
+# cli-source = "Reseam/reseam"
+# cli-version = "latest" 
+# build-mode = "apk"
+# version = "588.1.0.66.98"
+# direct-dlurl = "https://www.apkmirror.com/apk/facebook-2/messenger/facebook-messenger-588-1-0-66-98-release/facebook-messenger-588-1-0-66-98-28-android-apk-download/download/?# key=27f8c1475dd53e96a071c1b1a3e31c3f30177003&forcebaseapk=true"
+# arch = "arm64-v8a"
+# excluded-patches = "'GmsCore support' 'Clone Messenger' 'Change header'"
+# included-patches = ""
