@@ -660,20 +660,33 @@ get_archive_pkg_name() { echo "$__ARCHIVE_PKG_NAME__"; }
 # -------------------- direct --------------------
 dl_direct() {
 	local url=$1 version=${2// /-} output=$3 arch=$4 _dpi=$5
-	if ! grep -q "${version_f#v}-${arch// /}" <<<"$url"; then
-		epr "Given direct-dlurl for $output is not compatible. Set proper 'arch' and 'version' options."
-		return 1
+	local clean_url="${url%%\?*}"
+	if ! grep -q "${version_f#v}" <<<"$clean_url"; then
+		wpr "direct-dlurl for $output may not match version '${version_f#v}'"
 	fi
-	if [ "${url##*.}" = "apkm" ]; then
+	if [ "${clean_url##*.}" = "apkm" ]; then
 		req "$url" "${output}.apkm" || return 1
 		merge_splits "${output}.apkm" "$output"
 	else
 		req "$url" "${output}" || return 1
 	fi
 }
-get_direct_vers() { cut -d- -f2 <<<"$__DIRECT_APKNAME__"; }
-get_direct_pkg_name() { cut -d- -f1 <<<"$__DIRECT_APKNAME__"; }
-get_direct_resp() { __DIRECT_APKNAME__=$(awk -F/ '{print $NF}' <<<"$1"); }
+get_direct_vers() {
+	local v
+	v=$(grep -oE '[-_]v?[0-9]+(\.[0-9]+)+' <<<"$__DIRECT_APKNAME__" | head -1 | sed -E 's/^[-_]v?//')
+	if [ -n "$v" ]; then echo "$v"; else cut -d- -f2 <<<"$__DIRECT_APKNAME__"; fi
+}
+get_direct_pkg_name() {
+	if grep -qE '[-_][0-9]' <<<"$__DIRECT_APKNAME__"; then
+		sed -E 's/[-_][0-9].*//' <<<"$__DIRECT_APKNAME__"
+	else
+		cut -d- -f1 <<<"$__DIRECT_APKNAME__"
+	fi
+}
+get_direct_resp() {
+	local path="${1%%\?*}"
+	__DIRECT_APKNAME__="${path##*/}"
+}
 # --------------------------------------------------
 
 patch_apk() {
